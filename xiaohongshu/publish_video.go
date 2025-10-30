@@ -14,10 +14,11 @@ import (
 
 // PublishVideoContent 发布视频内容
 type PublishVideoContent struct {
-	Title     string
-	Content   string
-	Tags      []string
-	VideoPath string
+	Title      string
+	Content    string
+	Tags       []string
+	VideoPath  string
+	Visibility string // 可见范围：公开可见(所有人可见)/仅自己可见/部分可见
 }
 
 // NewPublishVideoAction 进入发布页并切换到“上传视频”
@@ -48,7 +49,7 @@ func (p *PublishAction) PublishVideo(ctx context.Context, content PublishVideoCo
 		return errors.Wrap(err, "小红书上传视频失败")
 	}
 
-	if err := submitPublishVideo(page, content.Title, content.Content, content.Tags); err != nil {
+	if err := submitPublishVideo(page, content.Title, content.Content, content.Tags, content.Visibility); err != nil {
 		return errors.Wrap(err, "小红书发布失败")
 	}
 	return nil
@@ -116,7 +117,7 @@ func waitForPublishButtonClickable(page *rod.Page) (*rod.Element, error) {
 }
 
 // submitPublishVideo 填写标题、正文、标签并点击发布（等待按钮可点击后再提交）
-func submitPublishVideo(page *rod.Page, title, content string, tags []string) error {
+func submitPublishVideo(page *rod.Page, title, content string, tags []string, visibility string) error {
 	// 标题
 	titleElem := page.MustElement("div.d-input input")
 	titleElem.MustInput(title)
@@ -128,6 +129,15 @@ func submitPublishVideo(page *rod.Page, title, content string, tags []string) er
 		inputTags(contentElem, tags)
 	} else {
 		return errors.New("没有找到内容输入框")
+	}
+
+	time.Sleep(1 * time.Second)
+
+	// 选择可见范围
+	if visibility != "" {
+		if err := selectVisibility(page, visibility); err != nil {
+			return errors.Wrapf(err, "设置可见范围失败: %s", visibility)
+		}
 	}
 
 	time.Sleep(1 * time.Second)

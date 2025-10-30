@@ -21,6 +21,7 @@ type PublishImageContent struct {
 	Content    string
 	Tags       []string
 	ImagePaths []string
+	Visibility string
 }
 
 type PublishAction struct {
@@ -68,6 +69,13 @@ func (p *PublishAction) Publish(ctx context.Context, content PublishImageContent
 	}
 
 	logrus.Infof("发布内容: title=%s, images=%v, tags=%v", content.Title, len(content.ImagePaths), tags)
+
+	// 设置可见范围
+	if content.Visibility != "" {
+		if err := selectVisibility(page, content.Visibility); err != nil {
+			return errors.Wrap(err, "设置可见范围失败")
+		}
+	}
 
 	if err := submitPublish(page, content.Title, content.Content, tags); err != nil {
 		return errors.Wrap(err, "小红书发布失败")
@@ -433,4 +441,123 @@ func isElementVisible(elem *rod.Element) bool {
 	}
 
 	return visible
+}
+
+// selectVisibility 选择发布内容的可见范围
+func selectVisibility(page *rod.Page, visibility string) error {
+	// 如果是公开可见，则不需要操作（默认就是公开可见）
+	if visibility == "公开" || visibility == "公开可见" {
+		logrus.Info("可见范围设置为公开可见，使用默认值")
+		return nil
+	}
+
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		// 直接查找"公开可见"文本元素
+		publicVisible, err := page.Element("div.d-select-description:contains('公开可见')")
+		if err != nil {
+			// 如果找不到精确匹配，尝试模糊查找
+			elements, findErr := page.Elements("div.d-select-description")
+			if findErr != nil {
+				logrus.Warnf("获取可见范围元素失败: %v", findErr)
+				time.Sleep(200 * time.Millisecond)
+				continue
+			}
+
+			publicVisible = nil
+			for _, elem := range elements {
+				text, getTextErr := elem.Text()
+				if getTextErr != nil {
+					continue
+				}
+				if strings.Contains(text, "公开") || strings.Contains(text, "可见") {
+					publicVisible = elem
+					break
+				}
+			}
+
+			if publicVisible == nil {
+				logrus.Warnf("未找到公开可见选项")
+				time.Sleep(200 * time.Millisecond)
+				continue
+			}
+		}
+
+		if err := publicVisible.Click(proto.InputMouseButtonLeft, 1); err != nil {
+			logrus.Warnf("点击公开可见选项失败: %v", err)
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+
+		time.Sleep(500 * time.Millisecond) // 等待下拉选项展开
+		if err := selectVisibilityOption(page, visibility); err != nil {
+			logrus.Warnf("选择可见范围选项失败: %v", err)
+			continue
+		}
+
+		logrus.Infof("成功设置可见范围: %s", visibility)
+		return nil
+	}
+
+	return errors.Errorf("设置可见范围失败 - %s", visibility)
+}
+
+func selectVisibilityOption(page *rod.Page, visibility string) error {
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		// 查找下拉选项 - 使用正确的选择器
+		options, err := page.Elements("div.custom-option")
+		if err != nil || len(options) == 0 {
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+
+		for _, option := range options {
+			// 查找选项名称
+			nameElement, err := option.Element("div.name")
+			if err != nil {
+				continue
+			}
+
+			optionText, err := nameElement.Text()
+			if err != nil {
+				continue
+			}
+
+			// 匹配可见范围文本
+			if isMatchVisibility(optionText, visibility) {
+				// 点击选项
+				if err := option.Click(proto.InputMouseButtonLeft, 1); err != nil {
+					logrus.Warnf("点击可见范围选项失败: %v", err)
+					continue
+				}
+				time.Sleep(500 * time.Millisecond)
+				return nil
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return errors.New("未找到匹配的可见范围选项")
+}
+
+func isMatchVisibility(optionText, visibility string) bool {
+	optionText = strings.TrimSpace(optionText)
+	visibility = strings.TrimSpace(visibility)
+
+	// 支持多种可见范围匹配
+	switch visibility {
+	case "公开", "公开可见":
+		return strings.Contains(optionText, "公开可见") || strings.Contains(optionText, "公开")
+	case "私密", "仅自己可见", "自己":
+		return strings.Contains(optionText, "仅自己可见")
+	case "好友", "仅互关好友可见", "互关好友":
+		return strings.Contains(optionText, "仅互关好友可见") || strings.Contains(optionText, "好友")
+	case "指定", "只给谁看":
+		return strings.Contains(optionText, "只给谁看")
+	case "屏蔽", "不给谁看":
+		return strings.Contains(optionText, "不给谁看")
+	default:
+		// 模糊匹配
+		return strings.Contains(optionText, visibility) || strings.Contains(visibility, optionText)
+	}
 }

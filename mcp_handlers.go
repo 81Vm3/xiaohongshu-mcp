@@ -85,6 +85,7 @@ func (s *AppServer) handlePublishContent(ctx context.Context, args map[string]in
 	content, _ := args["content"].(string)
 	imagePathsInterface, _ := args["images"].([]interface{})
 	tagsInterface, _ := args["tags"].([]interface{})
+	visibility, _ := args["visibility"].(string)
 
 	var imagePaths []string
 	for _, path := range imagePathsInterface {
@@ -104,10 +105,11 @@ func (s *AppServer) handlePublishContent(ctx context.Context, args map[string]in
 
 	// 构建发布请求
 	req := &PublishRequest{
-		Title:   title,
-		Content: content,
-		Images:  imagePaths,
-		Tags:    tags,
+		Title:      title,
+		Content:    content,
+		Images:     imagePaths,
+		Tags:       tags,
+		Visibility: visibility,
 	}
 
 	// 执行发布
@@ -139,6 +141,7 @@ func (s *AppServer) handlePublishVideo(ctx context.Context, args map[string]inte
 	content, _ := args["content"].(string)
 	videoPath, _ := args["video"].(string)
 	tagsInterface, _ := args["tags"].([]interface{})
+	visibility, _ := args["visibility"].(string)
 
 	var tags []string
 	for _, tag := range tagsInterface {
@@ -161,10 +164,11 @@ func (s *AppServer) handlePublishVideo(ctx context.Context, args map[string]inte
 
 	// 构建发布请求
 	req := &PublishVideoRequest{
-		Title:   title,
-		Content: content,
-		Video:   videoPath,
-		Tags:    tags,
+		Title:      title,
+		Content:    content,
+		Video:      videoPath,
+		Tags:       tags,
+		Visibility: visibility,
 	}
 
 	// 执行发布
